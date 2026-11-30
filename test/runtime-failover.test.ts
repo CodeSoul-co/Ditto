@@ -75,6 +75,22 @@ test("cancellation during an asynchronous recovery decision prevents redispatch"
   await runtime.close();
 });
 
+test("a failing recovery decision stops and keeps the original transport failure", async () => {
+  const fail = new Error("receipt store unavailable");
+  for (const shouldRetry of [() => { throw fail; }, async () => { throw fail; }]) {
+    const { runtime, calls, events } = fixture({ maxAttempts: 2, shouldRetry }, async envelope => {
+      throw new TransportError("TIMEOUT", "outcome_unknown", envelope, "timeout");
+    });
+    await assert.rejects(runtime.invoke("MEMORY.GET", {}), (e: unknown) =>
+      e instanceof TransportError && e.code === "TIMEOUT" && e.status === "outcome_unknown" && e.invocationId === calls[0]?.id);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(events.map(e => e.type), ["operation.dispatched", "attempt.started", "attempt.failed", "recovery.decided"]);
+    const decision = events.at(-1);
+    assert.ok(decision?.type === "recovery.decided" && decision.decision === "stop" && decision.nextWorkerId === undefined);
+    await runtime.close();
+  }
+});
+
 test("after a real IPC worker exits, an approved read continues on a second replica", async () => {
   const child = fork(new URL("./fixtures/runtime-worker.js", import.meta.url), [], {
     env: { ...process.env, TEST_WORKER_TOKEN: "local-test" }, stdio: ["ignore", "ignore", "inherit", "ipc"],

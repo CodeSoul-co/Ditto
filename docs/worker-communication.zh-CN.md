@@ -91,7 +91,7 @@ const runtime = createDitto({
 - **区分采纳和持久化。** `operation.committed` 指明采纳的尝试，在 Graph 中发生于节点输出校验之后。宿主成功保存后才产生 `checkpoint.saved`，其中带检查点摘要。Graph 调用带运行和叶子节点标识，Graph 检查点事件列出已确认和待核对的叶子 ID。Graph 检查点恢复时沿用运行标识，配置化 Loop 的每轮 Graph 则有独立标识。恢复已确认输出时直接复用结果。`checkpoint.restored` 标明读到的快照。离线核对时可将同一观察函数作为第三个参数传给 `reconcileGraphCheckpoint`，通过 `checkpoint.reconciled` 记录核对决定，再由宿主持久保存。
 - **观察 Worker 状态。** IPC 断线或宿主将注册实例标为不可用时产生 `worker.unavailable`。HTTP 超时仅反映本次尝试的情况。事件由派发方记录，调度器不等待异步导出，观察函数异常也不会改变执行结果。
 - **跨实例重试。** 次数上限包含首次尝试。未固定绑定的调用可以转到另一个已注册、能力匹配且有空闲容量的实例，每个 Worker ID 最多尝试一次。默认策略只重试状态为 `not_sent` 的通道关闭、Worker 退出、通信错误和超时。参数错误、协议错误、远端业务异常和固定绑定直接返回错误。取消后停止派发。`recovery.decided` 记录决定，重试时也记录目标 Worker。
-- **核对未知结果。** 可提供 `shouldRetry({ operationId, node, input, error, signal })`，异步查询回执，确认可安全重放时返回 true。涉及外部写入时，各副本需要共享幂等键或等效协调机制。尝试预算作用于本次在线调用；进程重启后，检查点中的未确认意图仍需显式核对。
+- **核对未知结果。** 可提供 `shouldRetry({ operationId, node, input, error, signal })`，异步查询回执，确认可安全重放时返回 true。回调抛出异常或返回被拒绝的 Promise 时停止重试：`recovery.decided` 记录 `stop`，调用方收到原来的传输错误。涉及外部写入时，各副本需要共享幂等键或等效协调机制。尝试预算作用于本次在线调用；进程重启后，检查点中的未确认意图仍需显式核对。
 
 服务停止时先停止接收新 HTTP 请求，等待应用顶层任务，再关闭 Runtime 和 Server；MCP、Provider 外部连接由拥有者关闭。`registerRemote` 只是本地目录登记，不会启动服务器或把 Worker 代码复制到另一台机器。
 
