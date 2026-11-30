@@ -3,6 +3,11 @@ import assert from "node:assert/strict";
 import { admitted, proposal, progress, report, request, namespace, taskKey, preferenceKey, type Request } from "../examples/_shared/tools/memory/domain.js";
 import { memoryPointId } from "../examples/_shared/tools/storage/qdrant-memory.js";
 import { scopedMemory } from "../examples/_shared/tools/storage/scoped-memory.js";
+import { memoryRecordId } from "../examples/_shared/tools/storage/sql-memory.js";
+import { openSqliteMemory } from "../examples/_shared/tools/storage/sqlite-memory.js";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { MemoryStore, MemorySearchProvider } from "@codesoul-co/ditto/worker/memory";
 const r: Request = { id: "task-a", tenant: "team-a", user: "alice", mode: "write", backend: "sqlite", statement: "For future project updates, use English with detailed explanations.", remember: true };
 test("memory write policy requires explicit permission and a durable allowlisted preference", () => {
@@ -38,6 +43,24 @@ test("vector point identity survives retries and remains distinct between namesp
   assert.equal(memoryPointId(preferenceKey(r)), memoryPointId(preferenceKey(r)));
   assert.match(memoryPointId(preferenceKey(r)), /^[a-f0-9]{8}-[a-f0-9]{4}-5[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
   assert.notEqual(memoryPointId(preferenceKey(r)), memoryPointId(preferenceKey({ ...r, tenant: "team-b" })));
+});
+test("SQL keyed records share Qdrant point identity, so equal writes give equal search results", async () => {
+  assert.equal(memoryRecordId(preferenceKey(r)), memoryPointId(preferenceKey(r)));
+  const directory = await mkdtemp(join(tmpdir(), "ditto-sql-memory-"));
+  const memories = Array.from({ length: 6 }, (_, i) => ({ key: `team-a:alice:note:${i}`, content: `shared note ${i}` }));
+  const searched: string[][] = [];
+  try {
+    for (const name of ["first.sqlite", "second.sqlite"]) {
+      const memory = openSqliteMemory(join(directory, name));
+      try {
+        const saved = await memory.store.write({ memories });
+        assert.deepEqual(saved.map(item => item.id), memories.map(item => memoryRecordId(item.key)));
+        searched.push((await memory.store.search({ query: "shared", limit: 3 })).map(result => result.memory.id));
+      } finally { await memory.close(); }
+    }
+    assert.equal(searched[0]!.length, 3);
+    assert.deepEqual(searched[0], searched[1]);
+  } finally { await rm(directory, { recursive: true, force: true }); }
 });
 test("scoped adapter rejects forged filters, keys and metadata before calling a backend", async () => {
   let writes = 0;
