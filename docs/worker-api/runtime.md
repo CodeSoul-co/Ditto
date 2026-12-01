@@ -20,6 +20,8 @@ An IPC disconnect or child exit makes every Worker on that channel unavailable i
 
 IPC and HTTP invocation failures expose `TransportError` with `code`, `status`, `workerId` and `invocationId`. The code describes the observation, such as `CHANNEL_CLOSED`, `WORKER_EXITED` (confirmed locally) or `TIMEOUT`. A status of `not_sent` applies to this attempt only. With `outcome_unknown`, a side effect may already have occurred. The application can reconcile its receipt using a stable operation key before deciding whether to retry. Caller cancellation preserves the supplied abort reason.
 
+When a remote Worker throws an `InferError`, `ContextError` or `MemoryError`, `error.remote` carries its `name` and `code` (for example, `error.remote?.code === "QUEUE_FULL"`). Exception messages and stacks stay on the Worker. Other exceptions and older peers leave `remote` undefined. These failures still have transport code `REMOTE_ERROR` and status `outcome_unknown`.
+
 ## Creation, registration and cleanup
 
 ```ts

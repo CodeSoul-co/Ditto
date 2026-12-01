@@ -1,10 +1,17 @@
 import { createServer } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
-import { createDitto, createWorkerHttpHandler, defineWorker, serveWorkerIpc } from "../../src/index.js";
+import { ContextError, createDitto, createWorkerHttpHandler, defineWorker, MemoryError, serveWorkerIpc } from "../../src/index.js";
+import { InferError } from "../../src/worker/infer/validation.js";
 
 const runtime = createDitto({ hostId: "same-host", processId: "child", workers: [] });
 const worker = runtime.register(defineWorker({ type: "MEMORY", nodes: {
   "MEMORY.GET": async ({ ids }, ctx) => {
+    switch (ids?.[0]) {
+      case "memory-error": throw new MemoryError("NOT_FOUND", "private detail");
+      case "context-error": throw new ContextError("QUEUE_FULL", "private detail");
+      case "infer-error": throw new InferError("UNDECLARED_ACTION", "private detail");
+      case "other-error": throw Object.assign(new Error("private detail"), { name: "MemoryError", code: "NOT_FOUND" });
+    }
     if (ids?.[0] === "wait-for-exit") {
       process.send!("started");
       await new Promise<void>(() => {});

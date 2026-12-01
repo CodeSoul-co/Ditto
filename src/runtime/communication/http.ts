@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { RequestListener } from "node:http";
 import type { DittoRuntime } from "../runtime.js";
-import { TransportError, type InvocationEnvelope, type InvocationResult, type InvokeTransport } from "./transport.js";
+import { readRemoteError, TransportError, workerFailure, type InvocationEnvelope, type InvocationResult, type InvokeTransport } from "./transport.js";
 
 export interface HttpTransportOptions {
   readonly id: string;
@@ -16,6 +16,18 @@ function checkOptions(token: string, bytes: number): void {
   if (!token.trim()) throw new Error("A Worker transport token is required");
   if (!Number.isSafeInteger(bytes) || bytes < 1) throw new Error("maxBodyBytes must be a positive integer");
 }
+async function readJson(body: NonNullable<Response["body"]>, maxBytes: number, envelope: InvocationEnvelope): Promise<unknown> {
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  for await (const chunk of body) {
+    bytes += chunk.byteLength;
+    if (bytes > maxBytes)
+      throw new TransportError("INVALID_RESPONSE", "outcome_unknown", envelope, "Worker response is too large");
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}
+
 export function createHttpTransport(options: HttpTransportOptions): InvokeTransport {
   const maxBodyBytes = options.maxBodyBytes ?? limit;
   checkOptions(options.token, maxBodyBytes);
@@ -42,23 +54,22 @@ export function createHttpTransport(options: HttpTransportOptions): InvokeTransp
           method: "POST", redirect: "error", signal,
           headers: { authorization: `Bearer ${options.token}`, "content-type": "application/json", "x-ditto-protocol": "1" }, body,
         });
+        const ditto = response.headers.get("x-ditto-protocol") === "1";
         if (!response.ok) {
-          await response.body?.cancel();
-          throw new TransportError("REMOTE_ERROR", "outcome_unknown", envelope, `Worker request failed (HTTP ${response.status})`);
+          let details: unknown;
+          if (response.status === 500 && ditto && response.body) {
+            // Optional error details may be absent or unreadable on an otherwise valid HTTP failure.
+            details = await readJson(response.body, maxBodyBytes, envelope).catch(() => undefined);
+            invocationOptions?.signal?.throwIfAborted();
+          } else await response.body?.cancel();
+          throw new TransportError("REMOTE_ERROR", "outcome_unknown", envelope, `Worker request failed (HTTP ${response.status})`,
+            { remote: record(details) ? readRemoteError(details.remote) : undefined });
         }
-        if (response.headers.get("x-ditto-protocol") !== "1" || !response.body) {
+        if (!ditto || !response.body) {
           await response.body?.cancel();
           throw new TransportError("INVALID_RESPONSE", "outcome_unknown", envelope, "Invalid Worker protocol response");
         }
-        const chunks: Uint8Array[] = [];
-        let bytes = 0;
-        for await (const chunk of response.body) {
-          bytes += chunk.byteLength;
-          if (bytes > maxBodyBytes)
-            throw new TransportError("INVALID_RESPONSE", "outcome_unknown", envelope, "Worker response is too large");
-          chunks.push(chunk);
-        }
-        const result: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        const result = await readJson(response.body, maxBodyBytes, envelope);
         if (!record(result) || result.invocationId !== envelope.id || !payload(result.payload))
           throw new TransportError("INVALID_RESPONSE", "outcome_unknown", envelope, "Invalid Worker result");
         return result as unknown as InvocationResult;
@@ -108,7 +119,7 @@ export function createWorkerHttpHandler(runtime: DittoRuntime, options: { token:
         const result = await runtime.receive(value);
         if (Buffer.byteLength(JSON.stringify(result)) > maxBodyBytes) { send(413, { error: "Response too large" }); return; }
         send(200, result);
-      } catch { send(500, { error: "Worker invocation failed" }); }
+      } catch (error) { send(500, workerFailure(error)); }
     })().catch(() => send(400, { error: "Invalid request" }));
   };
 }

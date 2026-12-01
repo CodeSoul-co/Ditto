@@ -44,6 +44,21 @@ test("real child IPC and HTTP run one graph with route bindings, correlation and
       assert.equal(data.pid, child.pid); assert.notEqual(data.pid, process.pid);
       assert.deepEqual(data.ids, ["hello"]); assert.equal(data.execution.graphId, "remote-graph");
       assert.equal(data.execution.nodeId, "read"); assert.ok(data.execution.runId);
+      for (const [id, remote] of [
+        ["memory-error", { name: "MemoryError", code: "NOT_FOUND" }],
+        ["context-error", { name: "ContextError", code: "QUEUE_FULL" }],
+        ["infer-error", { name: "InferError", code: "UNDECLARED_ACTION" }],
+        ["other-error", undefined],
+      ] as const) {
+        await assert.rejects(runtime.invoke("MEMORY.GET", { ids: [id] }), (error: unknown) => {
+          assert.ok(error instanceof TransportError);
+          assert.equal(error.code, "REMOTE_ERROR");
+          assert.equal(error.status, "outcome_unknown");
+          assert.deepEqual(error.remote, remote);
+          assert.doesNotMatch(error.message, /private detail/);
+          return true;
+        });
+      }
     }
     const envelope = (id = randomUUID()): InvocationEnvelope => ({ id, node: "MEMORY.GET", target: ready.worker,
       payload: { kind: "inline", value: { ids: ["slow"] } } });
@@ -137,6 +152,21 @@ test("HTTP transport rejects invalid IDs and deadlines before opening a connecti
   const options = { id: "worker", token: "token", url: "http://127.0.0.1:1/ditto/invoke" };
   for (const timeoutMs of [0, -1, Infinity, 1.5, 2147483648]) assert.throws(() => createHttpTransport({ ...options, timeoutMs }));
   assert.throws(() => createHttpTransport({ ...options, id: "" }));
+});
+
+test("HTTP 500 retains its transport classification when remote details are absent, invalid or oversized", async t => {
+  const transport = createHttpTransport({ id: "http", token: "token", url: "http://localhost/ditto/invoke", maxBodyBytes: 512 });
+  const target = { workerId: "memory", workerType: "MEMORY", hostId: "host", processId: "child" } as const;
+  const envelope: InvocationEnvelope = { id: "request", target, node: "MEMORY.GET", payload: { kind: "inline", value: {} } };
+  let body = "";
+  t.mock.method(globalThis, "fetch", () => new Response(body, { status: 500, headers: { "x-ditto-protocol": "1" } }));
+  for (body of [
+    '{"error":"Worker invocation failed"}', "invalid JSON",
+    JSON.stringify({ remote: { name: "Error", code: "UNKNOWN" } }),
+    JSON.stringify({ remote: { name: "MemoryError", code: "X".repeat(512) } }),
+  ]) {
+    await assert.rejects(transport.invoke(envelope), { code: "REMOTE_ERROR", status: "outcome_unknown", remote: undefined });
+  }
 });
 
 test("HTTP reference payloads use the shared ArtifactStore and remain explicitly releasable", async () => {

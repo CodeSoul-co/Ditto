@@ -23,7 +23,7 @@ export { LocalEventFabric } from "./communication/events.js";
 export type { EventFabric, EventFailure, EventHandler, RuntimeEvent } from "./communication/events.js";
 export type {
   ExecutionScope, InvocationEnvelope, InvocationResult, InvocationStatus, InvokeOptions, InvokeTransport,
-  RemoteWorker, TransportErrorCode, WorkerAddress,
+  RemoteWorker, RemoteWorkerError, TransportErrorCode, WorkerAddress,
 } from "./communication/transport.js";
 export { TransportError } from "./communication/transport.js";
 export * from "./config.js";

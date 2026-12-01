@@ -20,6 +20,8 @@ IPC 断连或子进程退出后，共用这条通道的 Worker 在路由和 `run
 
 IPC 和 HTTP 的调用错误通过 `TransportError` 暴露 `code`、`status`、`workerId` 和 `invocationId`。`code` 表示实际观测，例如通道关闭（`CHANNEL_CLOSED`）、已确认子进程退出（`WORKER_EXITED`）或超时（`TIMEOUT`）。`not_sent` 仅表示本次尝试尚未发送。`outcome_unknown` 表示外部操作可能已生效，应用可用稳定的业务操作键核对回执后决定是否重试。调用方主动取消时保留原始取消原因。
 
+远端 Worker 抛出 `InferError`、`ContextError` 或 `MemoryError` 时，调用方可以从 `error.remote` 读取错误类型和错误码，例如用 `error.remote?.code === "QUEUE_FULL"` 判断队列已满。异常消息和堆栈保留在 Worker 端。其他异常和旧版 Worker 的响应中，`remote` 为 `undefined`。这类错误的传输错误码仍为 `REMOTE_ERROR`，状态为 `outcome_unknown`。
+
 ## 创建、注册与释放
 
 ```ts

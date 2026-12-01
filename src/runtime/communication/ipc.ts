@@ -1,5 +1,6 @@
 import type { DittoRuntime } from "../runtime.js";
-import { TransportError, type TransportErrorCode, type InvocationEnvelope, type InvocationResult, type InvokeTransport } from "./transport.js";
+import { readRemoteError, TransportError, workerFailure, type TransportErrorCode, type TransportErrorOptions,
+  type InvocationEnvelope, type InvocationResult, type InvokeTransport } from "./transport.js";
 
 /** Node child_process ChildProcess or process; the application owns process lifetime. */
 export interface IpcChannel extends Pick<NodeJS.EventEmitter, "on" | "off"> {
@@ -25,6 +26,7 @@ interface Packet {
   envelope?: InvocationEnvelope;
   result?: InvocationResult;
   error?: string;
+  remote?: unknown;
 }
 function packet(value: unknown): value is Packet {
   return !!value && typeof value === "object" && "protocol" in value && value.protocol === protocol
@@ -45,7 +47,10 @@ export function createIpcTransport({ id, channel, timeoutMs = 30_000 }: IpcTrans
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647) {
     throw new Error("IPC timeoutMs must be between 1 and 2147483647");
   }
-  const pending = new Map<string, { resolve(value: InvocationResult): void; fail(code: TransportErrorCode, message: string): void }>();
+  const pending = new Map<string, {
+    resolve(value: InvocationResult): void;
+    fail(code: TransportErrorCode, message: string, options?: TransportErrorOptions): void;
+  }>();
   const listeners = new Set<() => void>();
   let closed = false;
   let exited = false;
@@ -56,7 +61,7 @@ export function createIpcTransport({ id, channel, timeoutMs = 30_000 }: IpcTrans
     if (!packet(value) || value.kind !== "response") return;
     const job = pending.get(value.id);
     if (!job) return;
-    if (value.error) job.fail("REMOTE_ERROR", value.error);
+    if (value.error) job.fail("REMOTE_ERROR", value.error, { remote: readRemoteError(value.remote) });
     else if (value.result?.invocationId === value.id && value.result.payload) job.resolve(value.result);
     else job.fail("INVALID_RESPONSE", "Invalid IPC result");
   };
@@ -100,14 +105,14 @@ export function createIpcTransport({ id, channel, timeoutMs = 30_000 }: IpcTrans
         const abort = (): void => finish(options?.signal?.reason);
         const job = {
           resolve: (result: InvocationResult) => finish(undefined, result),
-          fail: (code: TransportErrorCode, message: string, cause?: unknown) =>
-            finish(new TransportError(code, "outcome_unknown", envelope, message, { cause })),
+          fail: (code: TransportErrorCode, message: string, options?: TransportErrorOptions) =>
+            finish(new TransportError(code, "outcome_unknown", envelope, message, options)),
         };
         const timer = setTimeout(() => job.fail("TIMEOUT", "IPC invocation timed out"), timeoutMs);
         pending.set(envelope.id, job);
         options?.signal?.addEventListener("abort", abort, { once: true });
         void send(channel, { protocol, kind: "request", id: envelope.id, envelope })
-          .catch(error => job.fail("COMMUNICATION_ERROR", "IPC send failed", error));
+          .catch(cause => job.fail("COMMUNICATION_ERROR", "IPC send failed", { cause }));
       });
     },
   };
@@ -124,7 +129,7 @@ export function serveWorkerIpc(runtime: DittoRuntime, channel: IpcChannel): { cl
       try {
         if (!value.envelope || value.envelope.id !== value.id) throw new Error("Invalid IPC invocation");
         response = { protocol, kind: "response", id: value.id, result: await runtime.receive(value.envelope) };
-      } catch { response = { protocol, kind: "response", id: value.id, error: "Worker invocation failed" }; }
+      } catch (error) { response = { protocol, kind: "response", id: value.id, ...workerFailure(error) }; }
       // A disconnected caller cannot receive the result; local execution is already settled.
       await send(channel, response).catch(() => {});
     })();
