@@ -310,9 +310,12 @@ export class DittoRuntime implements RuntimeClient {
         if (!policy || !transportFailure) throw error;
         let next: WorkerEntry | undefined;
         if (!options.workerId && number < policy.maxAttempts && recoverableCodes.has(error.code)) {
-          const retry = policy.shouldRetry
-            ? await policy.shouldRetry({ ...attempt, error, input, ...(options.signal && { signal: options.signal }) })
-            : error.status === "not_sent";
+          let retry = false;
+          try {
+            retry = policy.shouldRetry
+              ? await policy.shouldRetry({ ...attempt, error, input, ...(options.signal && { signal: options.signal }) })
+              : error.status === "not_sent";
+          } catch { /* A failed safety check is not consent to replay; the transport failure stays authoritative. */ }
           options.signal?.throwIfAborted();
           if (retry) {
             (tried ??= new Set()).add(entry.address.workerId);

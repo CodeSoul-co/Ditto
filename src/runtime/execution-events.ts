@@ -15,7 +15,8 @@ export interface ExecutionAttempt extends ExecutionOperation {
 export interface RecoveryPolicy {
   /** Total physical attempts, including the first. Each Worker ID is tried at most once. */
   readonly maxAttempts: number;
-  /** Return true only if replay is safe. Without a callback only unsent transport failures qualify. */
+  /** Return true only if replay is safe. Without a callback only unsent transport failures qualify.
+   * If the callback throws or rejects, the call stops and the original TransportError propagates. */
   readonly shouldRetry?: (failure: ExecutionAttempt & {
     readonly error: TransportError; readonly input: unknown; readonly signal?: AbortSignal;
   }) => boolean | Promise<boolean>;
