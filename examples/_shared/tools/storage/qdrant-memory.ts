@@ -1,7 +1,9 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { MemoryError, type MemoryItem, type MemoryStore, type MemorySearchProvider, type MemoryCallOptions } from "@codesoul-co/ditto/worker/memory";
 import { embedContents, type EmbeddingProvider } from "@codesoul-co/ditto-retrieval";
+import { keyedMemoryId as memoryPointId } from "./memory-id.ts";
+export { memoryPointId };
 export interface QdrantOptions { url: string; collection: string; dimensions: number; embedding: EmbeddingProvider; embeddingIdentity: string; apiKey?: string }
 export class QdrantClient {
   readonly url: string; readonly apiKey: string | undefined;
@@ -15,10 +17,6 @@ export class QdrantClient {
     const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { status: unknown; result: T };
     if (parsed.status !== "ok") throw new MemoryError("QDRANT_ERROR", "Qdrant operation failed"); return parsed.result;
   }
-}
-export function memoryPointId(key: string) {
-  const bytes = createHash("sha256").update(key).digest().subarray(0, 16); bytes[6] = (bytes[6]! & 15) | 80; bytes[8] = (bytes[8]! & 63) | 128;
-  const hex = bytes.toString("hex"); return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 interface Point { id: string; payload: MemoryItem; score?: number }
 const uuid = (id: string) => { if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) throw new MemoryError("INVALID_INPUT", "Qdrant Memory IDs must be UUIDs"); return id; };

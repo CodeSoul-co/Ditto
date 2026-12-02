@@ -29,6 +29,7 @@ Redis TTL 和 keyPrefix 读取 `ditto.yaml` 的 `workers.context.cache`。连接
 | [redis-context.ts](redis-context.ts) | 创建真实 Redis SDK 客户端；注入 `createContextWorker({ redis: { client, ...config.context.cache } })` |
 | [sqlite-memory.ts](sqlite-memory.ts) | 文件数据库、WAL、事务串行化、唯一记忆 key 与资源关闭 |
 | [sql-memory.ts](sql-memory.ts) | 复用 SQL MemoryStore：GET、QUERY、SEARCH、WRITE、UPDATE、DELETE |
+| [memory-id.ts](memory-id.ts) | 由 key 推出记忆 ID，供 SQL（唯一 key 模式）与 Qdrant 适配器共用 |
 
 ```ts
 const redis = await openRedisContext();

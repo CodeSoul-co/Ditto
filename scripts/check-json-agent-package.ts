@@ -32,7 +32,7 @@ try {
   await run("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", core, retrieval,
     `typescript@${manifest.devDependencies.typescript}`, `@types/node@${manifest.devDependencies["@types/node"]}`, "redis@6.2.1"]);
   await cp(join(root, "examples/json-agent/npm-scenarios"), join(app, "examples/json-agent/npm-scenarios"), { recursive: true });
-  for (const name of ["workers.ts", "redis-context.ts", "sqlite-memory.ts", "sql-memory.ts", "dependencies/package.json"])
+  for (const name of ["workers.ts", "redis-context.ts", "sqlite-memory.ts", "sql-memory.ts", "memory-id.ts", "dependencies/package.json"])
     await cp(join(root, "examples/_shared/tools/storage", name), join(app, "examples/_shared/tools/storage", name));
   await cp(join(root, "examples/_shared/tools/package-basics.ts"), join(app, "examples/_shared/tools/package-basics.ts"));
   const extension = join(app, "examples/json-agent/npm-scenarios/extension");
