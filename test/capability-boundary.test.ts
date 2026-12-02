@@ -34,6 +34,19 @@ test("capability boundary rejects private modules, computed executors and model 
   );
 });
 
+test("capability boundary applies file-name rules to Windows paths", () => {
+  const directory = "C:\\app\\examples\\capabilities\\example\\",
+    entries = ["@codesoul-co/ditto/runtime"];
+  assert.throws(
+    () => auditCapabilitySource("await runtime.run(g, input);", directory + "shared.ts", entries),
+    /compose Graphs through Loop/,
+  );
+  assert.deepEqual(
+    auditCapabilitySource('await fetch("https://fixture.example/");', directory + "fixtures.ts", entries),
+    [],
+  );
+});
+
 test("capability release selection preserves full suites by default and keeps every mode", async () => {
   const { limitCapabilityCases } =
     await import("../scripts/lib/capability-cases.ts");

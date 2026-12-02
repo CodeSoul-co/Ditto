@@ -116,11 +116,12 @@ export function auditCapabilitySource(
     ),
     `${file}: private Core file reference`,
   );
+  const path = file.replaceAll("\\", "/");
   if (
-    file.replaceAll("\\", "/").includes("/capabilities/") &&
-    !file.endsWith("/fixtures.ts")
+    path.includes("/capabilities/") &&
+    !path.endsWith("/fixtures.ts")
   ) {
-    if (file.endsWith("/shared.ts"))
+    if (path.endsWith("/shared.ts"))
       assert.ok(!/\b(?:runtime|rt)\.run\s*\(/.test(source), `${file}: compose Graphs through Loop`);
     assert.ok(
       !/\bfetch\s*\(/.test(source),
