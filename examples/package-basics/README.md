@@ -67,7 +67,7 @@ console.log(result.answer, result.file);
 
 ## Copy into an npm consumer
 
-Install the main package and `redis@6.2.1`. Copy this directory, `../_shared/tools/package-basics.ts`, and storage's `workers.ts`, `redis-context.ts`, `sqlite-memory.ts`, `sql-memory.ts`, and `dependencies/package.json`, preserving relative locations. Install the retrieval package only for its example. The [package guide](../../docs/package-guide.md#10-copy-the-examples-into-your-project) includes exact commands, TypeScript configuration and environment setup.
+Install the main package and `redis@6.2.1`. Copy this directory, `../_shared/tools/package-basics.ts`, and storage's `workers.ts`, `redis-context.ts`, `sqlite-memory.ts`, `sql-memory.ts`, `memory-id.ts`, and `dependencies/package.json`, preserving relative locations. Install the retrieval package only for its example. The [package guide](../../docs/package-guide.md#10-copy-the-examples-into-your-project) includes exact commands, TypeScript configuration and environment setup.
 
 ## Verify
 

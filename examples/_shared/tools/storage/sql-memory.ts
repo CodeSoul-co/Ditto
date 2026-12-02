@@ -1,11 +1,6 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { MemoryError, type MemoryItem, type MemoryStore, type MemorySearchProvider } from "@codesoul-co/ditto/worker/memory";
-
-/** Same key-derived UUID as qdrant-memory.ts, so keyed records get the same id in every database. */
-export function memoryRecordId(key: string) {
-  const bytes = createHash("sha256").update(key).digest().subarray(0, 16); bytes[6] = (bytes[6]! & 15) | 80; bytes[8] = (bytes[8]! & 63) | 128;
-  const hex = bytes.toString("hex"); return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
+import { keyedMemoryId } from "./memory-id.ts";
 
 export type Row = { id: string; memory_key: string | null; content: string; metadata: string | null };
 export type Rows = (sql: string, values?: unknown[]) => Promise<Row[]>;
@@ -69,7 +64,8 @@ export function createSqlMemoryStore(database: SqlDatabase, table: string, idemp
       return rows.map(row => ({ memory: map(row) })); // Database substring matching, not vector ranking.
     },
     async write(input) {
-      const items = input.memories.map(memory => ({ ...memory, id: memory.key ? memoryRecordId(memory.key) : randomUUID() }));
+      // Unique-key stores derive IDs from keys so rebuilds order rows identically; the default mode allows shared keys.
+      const items = input.memories.map(memory => ({ ...memory, id: idempotentKeys && memory.key ? keyedMemoryId(memory.key) : randomUUID() }));
       return database.transaction(async rows => {
         const saved: MemoryItem[] = [];
         for (const item of items) {

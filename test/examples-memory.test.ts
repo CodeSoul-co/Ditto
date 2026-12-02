@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import { admitted, proposal, progress, report, request, namespace, taskKey, preferenceKey, type Request } from "../examples/_shared/tools/memory/domain.js";
 import { memoryPointId } from "../examples/_shared/tools/storage/qdrant-memory.js";
 import { scopedMemory } from "../examples/_shared/tools/storage/scoped-memory.js";
-import { memoryRecordId } from "../examples/_shared/tools/storage/sql-memory.js";
+import { keyedMemoryId } from "../examples/_shared/tools/storage/memory-id.js";
+import { createSqlMemoryStore, type Row, type Rows, type SqlDatabase } from "../examples/_shared/tools/storage/sql-memory.js";
 import { openSqliteMemory } from "../examples/_shared/tools/storage/sqlite-memory.js";
+import { DatabaseSync } from "node:sqlite";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -44,8 +46,8 @@ test("vector point identity survives retries and remains distinct between namesp
   assert.match(memoryPointId(preferenceKey(r)), /^[a-f0-9]{8}-[a-f0-9]{4}-5[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
   assert.notEqual(memoryPointId(preferenceKey(r)), memoryPointId(preferenceKey({ ...r, tenant: "team-b" })));
 });
-test("SQL keyed records share Qdrant point identity, so equal writes give equal search results", async () => {
-  assert.equal(memoryRecordId(preferenceKey(r)), memoryPointId(preferenceKey(r)));
+test("unique-key SQL records share Qdrant point identity, so equal writes give equal search results", async () => {
+  assert.equal(keyedMemoryId(preferenceKey(r)), memoryPointId(preferenceKey(r)));
   const directory = await mkdtemp(join(tmpdir(), "ditto-sql-memory-"));
   const memories = Array.from({ length: 6 }, (_, i) => ({ key: `team-a:alice:note:${i}`, content: `shared note ${i}` }));
   const searched: string[][] = [];
@@ -54,13 +56,37 @@ test("SQL keyed records share Qdrant point identity, so equal writes give equal 
       const memory = openSqliteMemory(join(directory, name));
       try {
         const saved = await memory.store.write({ memories });
-        assert.deepEqual(saved.map(item => item.id), memories.map(item => memoryRecordId(item.key)));
+        assert.deepEqual(saved.map(item => item.id), memories.map(item => keyedMemoryId(item.key)));
         searched.push((await memory.store.search({ query: "shared", limit: 3 })).map(result => result.memory.id));
       } finally { await memory.close(); }
     }
     assert.equal(searched[0]!.length, 3);
     assert.deepEqual(searched[0], searched[1]);
   } finally { await rm(directory, { recursive: true, force: true }); }
+});
+test("default SQL mode keeps two writes with the same key as distinct records", async () => {
+  const client = new DatabaseSync(":memory:");
+  const rows: Rows = async (sql, values = []) => {
+    const statement = client.prepare(sql);
+    if (statement.columns().length) return statement.all(...values as (string | number | null)[]) as Row[];
+    statement.run(...values as (string | number | null)[]); return [];
+  };
+  const database: SqlDatabase = { dialect: "sqlite", rows, async transaction(operation) {
+    await rows("BEGIN IMMEDIATE");
+    try { const result = await operation(rows); await rows("COMMIT"); return result; }
+    catch (error) { await rows("ROLLBACK"); throw error; }
+  }, async close() { client.close(); } };
+  try {
+    // Same schema as the SQL integration example: memory_key is indexed but not unique.
+    await rows("CREATE TABLE memories (id VARCHAR(36) PRIMARY KEY, memory_key VARCHAR(255), content TEXT NOT NULL, metadata TEXT)");
+    const store = createSqlMemoryStore(database, "memories"), key = preferenceKey(r);
+    const [first] = await store.write({ memories: [{ key, content: "first" }] });
+    const [second] = await store.write({ memories: [{ key, content: "second" }] });
+    assert.ok(first && second);
+    assert.notEqual(first.id, second.id);
+    assert.ok(first.id !== keyedMemoryId(key) && second.id !== keyedMemoryId(key));
+    assert.deepEqual((await store.get({ keys: [key] })).map(item => item.content).sort(), ["first", "second"]);
+  } finally { await database.close(); }
 });
 test("scoped adapter rejects forged filters, keys and metadata before calling a backend", async () => {
   let writes = 0;

@@ -245,6 +245,7 @@ The example reuses these application adapters:
 | `redis-context.ts` | Connect the Redis SDK for Context |
 | `sqlite-memory.ts` | File database, Memory schema, transactions and WAL |
 | `sql-memory.ts` | Public MemoryStore and search implementation |
+| `memory-id.ts` | Key-derived Memory IDs shared with the Qdrant adapter |
 | `workers.ts` | Inject storage into the Workers and close connections |
 
 These are application files, not business APIs exported by the npm package. Copy them with the example. Node SQLite needs no additional driver; its ExperimentalWarning is a Node notice, separate from actual database errors.
@@ -293,7 +294,7 @@ The npm package excludes repository examples and business tools. Keep a source c
 mkdir -p examples/_shared/tools/storage/dependencies
 cp -R ../Ditto/examples/package-basics examples/
 cp ../Ditto/examples/_shared/tools/package-basics.ts examples/_shared/tools/
-cp ../Ditto/examples/_shared/tools/storage/{workers,redis-context,sqlite-memory,sql-memory}.ts examples/_shared/tools/storage/
+cp ../Ditto/examples/_shared/tools/storage/{workers,redis-context,sqlite-memory,sql-memory,memory-id}.ts examples/_shared/tools/storage/
 cp ../Ditto/examples/_shared/tools/storage/dependencies/package.json examples/_shared/tools/storage/dependencies/
 npm install @codesoul-co/ditto redis@6.2.1
 cp examples/package-basics/.env.example .env
