@@ -131,4 +131,4 @@ npm run example:worker:context-retrieval
 
 Resource defaults come from workers.context.localCache/queue in root ditto.yaml. Replace stateStore to use Redis. Applications still own real SQL/Milvus connection pools; the retrieval provider can run inline or in a separate Worker.
 
-The SQL adapter implementation is shared with [application storage](../../../../examples/_shared/tools/storage/README.md). When copying SQL examples into a separate application, also copy `sql-memory.ts` and adjust the relative import. Understanding examples use persistent file SQLite and include real Redis in complete task verification.
+The SQL adapter implementation is shared with [application storage](../../../../examples/_shared/tools/storage/README.md). When copying SQL examples into a separate application, also copy `sql-memory.ts` together with `memory-id.ts`, then adjust the relative import. Understanding examples use persistent file SQLite and include real Redis in complete task verification.

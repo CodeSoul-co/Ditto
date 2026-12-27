@@ -29,6 +29,7 @@ For local development, run `redis-server --bind 127.0.0.1 --port 6379` in a sepa
 | [redis-context.ts](redis-context.ts) | Open a real Redis SDK client for `createContextWorker({ redis: { client, ...config.context.cache } })` |
 | [sqlite-memory.ts](sqlite-memory.ts) | File database, WAL, serialized transactions, unique memory keys, and resource cleanup |
 | [sql-memory.ts](sql-memory.ts) | Shared SQL MemoryStore: GET, QUERY, SEARCH, WRITE, UPDATE, DELETE |
+| [memory-id.ts](memory-id.ts) | Key-derived Memory IDs shared by the SQL (unique-key mode) and Qdrant adapters |
 
 ```ts
 const redis = await openRedisContext();

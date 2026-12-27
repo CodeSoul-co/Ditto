@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { MemoryError, type MemoryItem, type MemoryStore, type MemorySearchProvider } from "@codesoul-co/ditto/worker/memory";
+import { keyedMemoryId } from "./memory-id.ts";
 
 export type Row = { id: string; memory_key: string | null; content: string; metadata: string | null };
 export type Rows = (sql: string, values?: unknown[]) => Promise<Row[]>;
@@ -63,7 +64,8 @@ export function createSqlMemoryStore(database: SqlDatabase, table: string, idemp
       return rows.map(row => ({ memory: map(row) })); // Database substring matching, not vector ranking.
     },
     async write(input) {
-      const items = input.memories.map(memory => ({ ...memory, id: randomUUID() }));
+      // Unique-key stores derive IDs from keys so rebuilds order rows identically; the default mode allows shared keys.
+      const items = input.memories.map(memory => ({ ...memory, id: idempotentKeys && memory.key ? keyedMemoryId(memory.key) : randomUUID() }));
       return database.transaction(async rows => {
         const saved: MemoryItem[] = [];
         for (const item of items) {

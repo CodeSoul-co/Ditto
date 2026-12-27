@@ -67,7 +67,7 @@ console.log(result.answer, result.file);
 
 ## 复制到自己的项目
 
-消费者安装主包和 `redis@6.2.1`，复制本目录、`../_shared/tools/package-basics.ts` 和 storage 下的 `workers.ts`、`redis-context.ts`、`sqlite-memory.ts`、`sql-memory.ts`、`dependencies/package.json`，保持目录关系。运行检索示例时再安装检索包。具体复制命令、TypeScript 配置及环境变量解释见[完整教程](../../docs/package-guide.zh-CN.md#10-在自己的-npm-项目中复用这些文件)。
+消费者安装主包和 `redis@6.2.1`，复制本目录、`../_shared/tools/package-basics.ts` 和 storage 下的 `workers.ts`、`redis-context.ts`、`sqlite-memory.ts`、`sql-memory.ts`、`memory-id.ts`、`dependencies/package.json`，保持目录关系。运行检索示例时再安装检索包。具体复制命令、TypeScript 配置及环境变量解释见[完整教程](../../docs/package-guide.zh-CN.md#10-在自己的-npm-项目中复用这些文件)。
 
 ## 验收
 

@@ -142,4 +142,4 @@ npm run example:worker:context-retrieval
 
 参数来自根 ditto.yaml 的 workers.context.localCache/queue；若要替换 Redis，替换 stateStore 即可。真实 SQL/Milvus 的连接池仍由应用持有，检索 Provider 可原样用于内联或独立 Worker。
 
-SQL 适配器实现复用于[应用存储目录](../../../../examples/_shared/tools/storage/README.zh-CN.md)。复制 SQL 示例到独立应用时，同时复制 `sql-memory.ts` 并调整相对导入；请求理解示例使用持久化文件 SQLite，完整任务验收包含真实 Redis。
+SQL 适配器实现复用于[应用存储目录](../../../../examples/_shared/tools/storage/README.zh-CN.md)。复制 SQL 示例到独立应用时，同时复制 `sql-memory.ts`、`memory-id.ts` 并调整相对导入；请求理解示例使用持久化文件 SQLite，完整任务验收包含真实 Redis。

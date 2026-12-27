@@ -245,6 +245,7 @@ Context 是短期工作集，示例使用真实 Redis、TTL 和 scope。Memory �
 | `examples/_shared/tools/storage/redis-context.ts` | 连接 Redis SDK，供 Context Worker 使用 |
 | `sqlite-memory.ts` | 打开文件 SQLite，创建 Memory 表，配置事务和 WAL |
 | `sql-memory.ts` | 实现公开 MemoryStore 与搜索接口 |
+| `memory-id.ts` | 由 key 推出记忆 ID，与 Qdrant 适配器共用 |
 | `workers.ts` | 将 Redis 与 SQLite 注入对应 Worker，提供统一关闭方法 |
 
 这些文件不是 npm 主包导出的业务方法，复制示例时必须一并带上。Node SQLite 不需要另装数据库驱动；`ExperimentalWarning` 是 Node 的提示，应用仍应处理真正的数据库错误。
@@ -298,7 +299,7 @@ node --env-file=.env.local examples/package-basics/agent.ts \
 mkdir -p examples/_shared/tools/storage/dependencies
 cp -R ../Ditto/examples/package-basics examples/
 cp ../Ditto/examples/_shared/tools/package-basics.ts examples/_shared/tools/
-cp ../Ditto/examples/_shared/tools/storage/{workers,redis-context,sqlite-memory,sql-memory}.ts examples/_shared/tools/storage/
+cp ../Ditto/examples/_shared/tools/storage/{workers,redis-context,sqlite-memory,sql-memory,memory-id}.ts examples/_shared/tools/storage/
 cp ../Ditto/examples/_shared/tools/storage/dependencies/package.json examples/_shared/tools/storage/dependencies/
 npm install @codesoul-co/ditto redis@6.2.1
 cp examples/package-basics/.env.example .env

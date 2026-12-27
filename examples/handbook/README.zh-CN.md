@@ -11,6 +11,6 @@
 | [memory-ranking.ts](memory-ranking.ts) | `node examples/handbook/memory-ranking.ts` | 文件 SQLite 写入与自定义时间排序 Provider |
 | [mcp.mjs](mcp.mjs) | `node examples/handbook/mcp.mjs ./workspace hello.txt .` | 真实 MCP SDK 连接、发现、读取文件和观察结果 |
 
-前三个示例只需主包。数据库示例保留 `_shared/tools/storage/sqlite-memory.ts` 与 `sql-memory.ts` 的相对位置。MCP 示例另需在最后一个参数指定的应用目录安装 `@modelcontextprotocol/sdk` 与 `@modelcontextprotocol/server-filesystem`，并先创建 `workspace/hello.txt`。
+前三个示例只需主包。数据库示例保留 `_shared/tools/storage/sqlite-memory.ts`、`sql-memory.ts` 与 `memory-id.ts` 的相对位置。MCP 示例另需在最后一个参数指定的应用目录安装 `@modelcontextprotocol/sdk` 与 `@modelcontextprotocol/server-filesystem`，并先创建 `workspace/hello.txt`。
 
 Memory 算法仅重排有界的关键词候选，不是全库向量检索。Skill 示例展示显式 Context 准备；完整 Agent 仍需按 scope 接入 Redis，并通过数据库 Memory 恢复状态。
