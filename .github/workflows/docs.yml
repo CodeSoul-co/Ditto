@@ -23,6 +23,8 @@ jobs:
           cache-dependency-path: site/package-lock.json
       - run: npm ci --prefix site
       - run: npm run build --prefix site
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site/.vitepress/dist
