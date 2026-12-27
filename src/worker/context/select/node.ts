@@ -35,14 +35,13 @@ export async function selectNode(input: ContextSelectInput, execution: ContextEx
     ranked.push(checkedItem(value, execution));
   }
   const protect = input.purpose === "infer";
-  const required = protect
-    ? contextGroups(input.context.items).filter(group => group.some(isProtectedContextItem)).flat()
-      .map(item => checkedItem(item, execution))
-    : [];
+  const original = contextGroups(input.context.items).map(items => ({ items, required: protect && items.some(isProtectedContextItem) }));
+  const required = original.filter(group => group.required).flatMap(group => group.items)
+    .map(item => checkedItem(item, execution));
   // Selectors rank optional evidence; mandatory input is retained even when not retrieved.
   const rankedIds = new Set(ranked.map(item => item.id));
   const combined = [...required.filter(item => !rankedIds.has(item.id)), ...ranked];
-  validateProtection(input.context.items, combined, protect);
+  validateProtection(original, combined);
   const requiredIds = new Set(required.map(item => item.id));
   const groups = contextGroups([...required, ...ranked.filter(item => !requiredIds.has(item.id))]).toSorted((a, b) =>
     Number(protect && b.some(isProtectedContextItem)) - Number(protect && a.some(isProtectedContextItem)));

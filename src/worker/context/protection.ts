@@ -21,14 +21,54 @@ export function contextGroups(items: readonly ContextItem[]): readonly ContextIt
   return [...groups.values()];
 }
 
-/** Providers may select evidence; protected groups remain the original execution facts. */
-export function validateProtection(input: readonly ContextItem[], output: readonly ContextItem[], protect = true): void {
+/** A call can link two turns. Join both constraints before deciding what can be dropped. */
+export function compressionGroups(items: readonly ContextItem[]) {
+  const parents = items.map((_, i) => i);
+  const calls = new Map<string, number>(), pending = new Set<string>();
+  function root(i: number): number {
+    while (parents[i] !== i) {
+      parents[i] = parents[parents[i]!]!;
+      i = parents[i]!;
+    }
+    return i;
+  }
+  let latest: number | undefined;
+  items.forEach(({ metadata }, i) => {
+    const role = metadata?.role, call = metadata?.callId;
+    if (role === "user") {
+      if (latest !== undefined && pending.size) parents[i] = root(latest);
+      latest = i;
+    } else if (latest !== undefined && (role === "assistant" || role === "tool" || role === "system")) {
+      parents[i] = root(latest);
+    }
+    if (role === "assistant" && Array.isArray(metadata?.actionRequests))
+      for (const request of metadata.actionRequests) if (typeof request?.id === "string") pending.add(request.id);
+    if (role === "tool" && typeof metadata?.actionRequestId === "string") pending.delete(metadata.actionRequestId);
+    if (typeof call === "string" && call) {
+      const first = calls.get(call);
+      if (first === undefined) calls.set(call, i);
+      else parents[root(i)] = root(first);
+    }
+  });
+  const groups = new Map<number, { items: ContextItem[]; firstIndex: number; required: boolean }>();
+  const current = latest === undefined ? undefined : root(latest);
+  items.forEach((item, i) => {
+    const key = root(i);
+    const group = groups.get(key) ?? { items: [], firstIndex: i, required: key === current };
+    group.items.push(item);
+    group.required ||= isProtectedContextItem(item);
+    groups.set(key, group);
+  });
+  return [...groups.values()];
+}
+
+/** Providers may select evidence but cannot split groups or change required facts. */
+export function validateProtection(groups: readonly { items: ContextItem[]; required: boolean }[], output: readonly ContextItem[]): void {
   const byId = new Map(output.map(item => [item.id, item]));
-  for (const group of contextGroups(input)) {
-    const required = protect && group.some(isProtectedContextItem);
+  for (const { items: group, required } of groups) {
     const present = group.filter(item => byId.has(item.id));
     check(present.length === group.length || (!required && present.length === 0),
-      "Provider removed protected Context or split a correlated tool group", "INVALID_PROVIDER_OUTPUT");
+      "Provider removed protected Context or split a turn or tool group", "INVALID_PROVIDER_OUTPUT");
     if (required) check(group.every(item => isDeepStrictEqual(item, byId.get(item.id))),
       "Provider changed a protected Context item", "INVALID_PROVIDER_OUTPUT");
   }

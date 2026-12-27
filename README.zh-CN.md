@@ -244,6 +244,8 @@ Ditto 将系统拆分为四个概念：
 
 RETRIEVAL 是可选的独立检索执行 Worker，仅提供 `RETRIEVAL.SEARCH`。按需从 `@codesoul-co/ditto-retrieval` 导入并注册；Core 默认不加载它。普通 MEMORY/CONTEXT 的直接 Provider 接入不变。见 [RETRIEVAL API](https://github.com/erwinmsmith/Ditto/blob/main/docs/worker-api/retrieval.zh-CN.md)。
 
+[CONTEXT.COMPRESS](https://github.com/CodeSoul-co/Ditto/blob/main/docs/worker-api/context.zh-CN.md) 自动保留最新一轮对话，按完整轮次压缩历史。将已授权的记录数组传给 `createMemoryWorker({ store: records })`，即可使用只读 GET、QUERY 和[内置排序与去重的 MEMORY.SEARCH](https://github.com/CodeSoul-co/Ditto/blob/main/docs/worker-api/memory.zh-CN.md)。
+
 ## Runtime 预定义流程
 
 四类公开组合直接位于 `src/runtime/graph.ts`，并由 `@codesoul-co/ditto/runtime` 导出：

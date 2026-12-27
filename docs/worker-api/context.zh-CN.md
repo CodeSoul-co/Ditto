@@ -93,6 +93,26 @@ SELECT 默认策略为 `{ kind: "default" }`。infer 原样保留 protected/safe
 
 COMPRESS 保护 metadata 中 protected/safety/currentGoal/pending=true 或 role=system 的条目，相同非空 callId 的条目作为不可拆分的组。优先删除低 priority/relevance、可再次检索及较早的组，保留顺序。受保护组超预算抛 BUDGET_UNSATISFIABLE；不静默删除。没有 token 预算时不进行 token 估算。自定义 compressor 不能引入新 ID、删除或改写受保护组（包括正文、来源和元数据），也不能拆散 callId 组，最终内容仍受条数、inline 和 token 限制。
 
+### 对话按轮次压缩
+
+`CONTEXT.COMPRESS` 将每条 `metadata.role` 为 `user` 的记录与随后的助手回复、工具回执和系统消息归为一轮。最新一轮始终保留，任一成员受保护时整轮保留。没有角色的资料按自身优先级处理。相同的 `metadata.callId` 可以跨轮次关联条目。助手的 `metadata.actionRequests` 和工具的 `metadata.actionRequestId` 用于跟踪尚未收齐回执的调用，期间插入的用户消息也会留在同组。
+
+```ts
+import { createContext } from "@codesoul-co/ditto";
+
+const worker = createContext();
+const context = await worker.execute("CONTEXT.LOAD", { sources: [
+  { role: "system", content: "Answer in plain language." },
+  { role: "user", content: "List three trees." },
+  { role: "assistant", content: "Oak, pine, maple." },
+  { role: "user", content: "Which trees are evergreen?" },
+] });
+const result = await worker.execute("CONTEXT.COMPRESS", { context, maxItems: 3 });
+console.log(result.items.map(item => item.metadata?.role)); // ["system", "user"]
+```
+
+上例中旧问题与回复需要两个位置，剩余一个位置会留空。条数或 Token 预算放不下必需组时返回 `BUDGET_UNSATISFIABLE`。自定义压缩器拆散轮次或改写最新一轮时返回 `INVALID_PROVIDER_OUTPUT`。遇到内容相同的重复消息或工具关联，请传入带独立 ID 和元数据的 ContextItem。
+
 ## 可选缓存模式
 
 缓存请求传入 `scope: { sessionId?, turnId?, invocationId? }`，至少一个非空标识。字段组合共同确定一个 key；仅 sessionId 可跨 turn 共享，增加 turnId 则隔离每轮。不自动从 Runtime 的单次请求 ID 派生会话，不执行层级回退。应用验证 scope 的归属与权限，租户前缀可编码进 sessionId；scope 不是访问凭证。

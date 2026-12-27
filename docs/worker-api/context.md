@@ -93,6 +93,26 @@ SELECT with purpose="infer" retains original protected/safety/currentGoal/pendin
 
 COMPRESS protects protected/safety/currentGoal/pending=true or role=system items. Equal nonempty callId values form atomic groups. Low priority/relevance, retrievable and older groups are removed first, preserving remaining order. Unsatisfiable protected groups raise BUDGET_UNSATISFIABLE. Without a token budget it skips token estimation. Custom compressors cannot introduce IDs, remove or change protected groups (including content, source and metadata), or split callId groups; their output must satisfy item, inline and token limits.
 
+### Whole conversation turns
+
+`CONTEXT.COMPRESS` groups each `metadata.role: "user"` entry with the assistant, tool and system messages that follow. The latest turn always stays intact. Any protection flag on a member protects the entire turn. Evidence without a role keeps its own priority. A shared `metadata.callId` joins groups even across turns. Assistant `metadata.actionRequests` and tool `metadata.actionRequestId` keep an open exchange together until every response arrives.
+
+```ts
+import { createContext } from "@codesoul-co/ditto";
+
+const worker = createContext();
+const context = await worker.execute("CONTEXT.LOAD", { sources: [
+  { role: "system", content: "Answer in plain language." },
+  { role: "user", content: "List three trees." },
+  { role: "assistant", content: "Oak, pine, maple." },
+  { role: "user", content: "Which trees are evergreen?" },
+] });
+const result = await worker.execute("CONTEXT.COMPRESS", { context, maxItems: 3 });
+console.log(result.items.map(item => item.metadata?.role)); // ["system", "user"]
+```
+
+Here one slot stays unused because the older question and answer require two slots. An item or token budget too small for the required groups raises `BUDGET_UNSATISFIABLE`. A custom compressor that splits a turn or changes the current turn fails with `INVALID_PROVIDER_OUTPUT`. Use explicit ContextItem IDs and metadata for repeated identical messages or tool correlations.
+
 ## Optional cached state
 
 Use `scope: { sessionId?, turnId?, invocationId? }`, with at least one nonempty identifier. The full tuple identifies a key: sessionId alone shares across turns; adding turnId isolates them. There is no parent-scope fallback or implicit Runtime request-ID mapping. Applications enforce tenant ownership and authorization, for example with tenant-qualified session IDs. Scope is not a credential.

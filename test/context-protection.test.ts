@@ -74,3 +74,64 @@ test("memory selection still excludes private protected items; Worker reports bu
     await assert.rejects(runtime.invoke("CONTEXT.SELECT", { context: { items: [required] }, purpose: "infer", limit: 0 }), /Protected Context/);
   } finally { await runtime.close(); }
 });
+
+test("COMPRESS keeps the current turn and trims complete older turns by item and token budgets", async () => {
+  const runtime = createDitto({ workers: [createContextWorker({ services: { tokenEstimator: { estimate: () => 2 } } })] });
+  try {
+    const context = await runtime.invoke("CONTEXT.LOAD", { sources: [
+      { role: "system", content: "Policy" },
+      { role: "user", content: "First" }, { role: "assistant", content: "One" },
+      { role: "user", content: "Second" }, { role: "assistant", content: "Two" },
+      { role: "user", content: "Third" }, { role: "tool", content: "Receipt" },
+    ] });
+    const fit = await runtime.invoke("CONTEXT.COMPRESS", { context, maxItems: 6 });
+    assert.deepEqual(fit.items.map(item => item.content), ["Policy", "Second", "Two", "Third", "Receipt"]);
+    const smaller = await runtime.invoke("CONTEXT.COMPRESS", { context, maxTokens: 8 });
+    assert.deepEqual(smaller.items.map(item => item.content), ["Policy", "Third", "Receipt"]);
+    assert.equal(context.items.length, 7);
+    await assert.rejects(createContext().compress({ context, maxItems: 2 }), budgetError);
+  } finally { await runtime.close(); }
+});
+
+test("COMPRESS joins turns linked by tool calls without binding unrelated evidence", async () => {
+  const items: ContextItem[] = [
+    { id: "q1", content: "ask", metadata: { role: "user" } },
+    { id: "call", content: "lookup", metadata: { role: "assistant", callId: "a" } },
+    { id: "note", content: "loose evidence" },
+    { id: "q2", content: "clarify", metadata: { role: "user" } },
+    { id: "receipt", content: "result", metadata: { role: "tool", callId: "a" } },
+  ];
+  const client = createContext();
+  const context = { items };
+  assert.deepEqual((await client.compress({ context, maxItems: 4 })).items.map(item => item.id),
+    ["q1", "call", "q2", "receipt"]);
+  await assert.rejects(client.compress({ context, maxItems: 3 }), budgetError);
+  const updated = { items: [...items, { id: "q3", content: "next", metadata: { role: "user" } }] };
+  assert.deepEqual((await client.compress({ context: updated, maxItems: 1 })).items, updated.items.slice(-1));
+});
+
+test("custom compression cannot split an older turn or drop or rewrite the latest turn", async () => {
+  const context = { items: [
+    { id: "old", content: "question", metadata: { role: "user" } },
+    { id: "answer", content: "answer", metadata: { role: "assistant" } },
+    { id: "now", content: "follow-up", metadata: { role: "user" } },
+  ] };
+  for (const items of [context.items.slice(1), context.items.slice(0, 2), [{ ...context.items[2]!, content: "changed" }]]) {
+    const client = createContext({ services: { compressor: { compress: async () => ({ items }) } } });
+    await assert.rejects(client.compress({ context }), providerError);
+  }
+});
+
+test("COMPRESS waits for every outstanding action before starting a removable turn", async () => {
+  const items: ContextItem[] = [
+    { id: "ask", content: "compare", metadata: { role: "user" } },
+    { id: "actions", content: "", metadata: { role: "assistant", actionRequests: [{ id: "a" }, { id: "b" }] } },
+    { id: "a", content: "first", metadata: { role: "tool", actionRequestId: "a" } },
+    { id: "follow", content: "more", metadata: { role: "user" } },
+    { id: "b", content: "second", metadata: { role: "tool", actionRequestId: "b" } },
+  ];
+  const client = createContext();
+  await assert.rejects(client.compress({ context: { items }, maxItems: 4 }), budgetError);
+  items.push({ id: "next", content: "new", metadata: { role: "user" } });
+  assert.deepEqual((await client.compress({ context: { items }, maxItems: 1 })).items, items.slice(-1));
+});

@@ -2,7 +2,7 @@
 
 [简体中文](memory.zh-CN.md) · [Worker API](README.md)
 
-MEMORY implements GET, QUERY, SEARCH, WRITE, UPDATE and DELETE as stable access primitives over externally supplied storage/search plugins. Ditto handles routing, validation, result envelopes and injection. Applications own database clients, connections, schema, indexes and migrations. Core includes no SQL statements, MySQL/PostgreSQL drivers, Milvus client or database deployment.
+MEMORY provides GET, QUERY, SEARCH, WRITE, UPDATE and DELETE. Supply an authorized array for read-only access or bind storage and search adapters for persistent records. Ditto handles routing, validation, result envelopes and injection. Applications own database clients, connections, schema, indexes and migrations. Core includes no SQL statements, MySQL/PostgreSQL drivers, Milvus client or database deployment.
 
 ## Functional selection and parameter effects
 
@@ -10,7 +10,7 @@ MEMORY implements GET, QUERY, SEARCH, WRITE, UPDATE and DELETE as stable access 
 | --- | --- | --- |
 | `MEMORY.GET` | Restore a known checkpoint, preference or handoff | Exact ids/keys union with deduplication; omits missing records without relevance search |
 | `MEMORY.QUERY` | Enumerate records by task, status, time or other structure | filter narrows the set, orderBy selects order, limit/cursor paginate; Store defines semantics |
-| `MEMORY.SEARCH` | Find durable memory relevant to the current question | query, strategy, filter, limit and options go to the search plugin; not fuzzy GET |
+| `MEMORY.SEARCH` | Find durable memory relevant to the current question | Arrays use built-in keyword ranking and content deduplication. Database adapters define their search strategy |
 | `MEMORY.WRITE` | Save new facts, stage artifacts or task-state records | memories key/content/metadata create records; Store defines IDs and key conflicts |
 | `MEMORY.UPDATE` | Correct known content or metadata | Updates supplied fields by ID; omitted fields remain, supplied metadata replaces the whole object |
 | `MEMORY.DELETE` | Remove confirmed expired, withdrawn or unwanted records | Deduplicates IDs and reports actual removals; does not clear other Worker caches or loaded Context |
@@ -56,6 +56,32 @@ function startMemory(resources: MemoryResources) {
 ```
 
 Supply resources from an application-owned adapter package. `MemoryOptions` contains `{ store, search?, defaults?, concurrency? }`; defaults are `{ queryLimit?, searchLimit? }`. `createMemory` exposes `execute(node, input, options?)` and `get/query/search/write/update/delete(input, options?)`, all returning the same NodeResult as Runtime invocation. `createMemoryWorker` registers all six nodes for Graphs, `ctx.invoke` and existing HTTP transport. Concurrency limits apply only to Runtime Worker entry calls; the standalone SDK does not schedule calls.
+
+### Search a read-only snapshot
+
+Pass a small array of authorized records as `store`. Both `createMemoryWorker` and `createMemory` copy it on construction. The same Node calls work through Runtime and the direct SDK. Every caller of this Worker can read its snapshot, so bind a separate instance for each access scope.
+
+```ts
+import { createDitto, createMemoryWorker } from "@codesoul-co/ditto";
+
+const store = [
+  { id: "a", content: "Museum map" },
+  { id: "b", key: "Museum", content: " Museum   map " },
+  { id: "c", content: { topic: "Museum tickets" } },
+];
+const runtime = createDitto({ workers: [createMemoryWorker({ store })] });
+try {
+  const result = await runtime.invoke("MEMORY.SEARCH", { query: "museum", limit: 2 });
+  console.log(result.output?.map(hit => hit.memory.id)); // ["b", "c"]
+} finally {
+  await runtime.close();
+}
+```
+
+- `MEMORY.SEARCH` matches nonempty text or JSON against keys and content. It normalizes width and case, uses overlapping pairs of Han characters or a single Han character when queried alone, and matches other words as whole letter and number sequences. Each of the first 64 distinct query terms scores 3 for a key match or 1 for a content match. Ties keep source order.
+- Search omits zero scores and keeps the highest-ranked occurrence of each content value before applying `limit`. Text identity uses NFC and folds whitespace while preserving case. JSON object key order is irrelevant. Array order and value types matter.
+- `MEMORY.GET` and `MEMORY.QUERY` keep distinct records even if their content matches. IDs and supplied keys must be unique. Use finite, acyclic JSON. QUERY supports `limit` only. SEARCH supports `limit` and the `keyword` strategy. Unsupported controls fail with `INVALID_INPUT`. Nonempty mutations return `READ_ONLY`.
+- A database store still owns its own search semantics. Ditto never enumerates a database to synthesize a search index.
 
 ## Replaceable plugin ports
 

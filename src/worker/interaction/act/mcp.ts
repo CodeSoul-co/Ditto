@@ -2,7 +2,8 @@ import type { ExternalResult, InteractionError, JsonObject, McpCapability, Messa
 import type { Sandbox } from "../../../runtime/sandbox/index.js";
 import { createNodeScaffold } from "../../node-scaffold.js";
 import type { InteractionMcpInput, InteractionMcpOutput } from "../contracts.js";
-import { externalResult, jsonValue, nonempty, validateMcpInput } from "../validation.js";
+import { jsonValue } from "../../json.js";
+import { externalResult, nonempty, validateMcpInput } from "../validation.js";
 
 export const interactionMcpNode = createNodeScaffold("INTERACTION.ACT.MCP");
 

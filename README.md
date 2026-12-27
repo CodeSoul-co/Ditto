@@ -242,6 +242,8 @@ Changing a model, database, tool Provider, deployment location, or replica count
 
 RETRIEVAL is an optional independently deployable search Worker exposing only `RETRIEVAL.SEARCH`. Import and register `@codesoul-co/ditto-retrieval` explicitly; Core does not load it by default. Existing direct MEMORY/CONTEXT providers remain available. See the [RETRIEVAL API](https://github.com/erwinmsmith/Ditto/blob/main/docs/worker-api/retrieval.md).
 
+[CONTEXT.COMPRESS](https://github.com/CodeSoul-co/Ditto/blob/main/docs/worker-api/context.md) keeps the latest conversation turn intact and removes older turns as units. Pass authorized records directly to `createMemoryWorker({ store: records })` for read-only GET and QUERY with [ranked, deduplicated MEMORY.SEARCH](https://github.com/CodeSoul-co/Ditto/blob/main/docs/worker-api/memory.md).
+
 ## Predefined Runtime Flows
 
 Four public compositions live directly in `src/runtime/graph.ts` and are exported from `@codesoul-co/ditto/runtime`:

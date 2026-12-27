@@ -2,10 +2,11 @@ import { randomUUID } from "node:crypto";
 import { defineWorker, type WorkerDefinition } from "../define-worker.js";
 import type { WorkerContext } from "../execution-context.js";
 import type { NodeResult } from "../../contracts/node-result.js";
+import { snapshotStore } from "./providers/snapshot.js";
 import type { MemoryResources } from "./providers/store.js";
 import type { MemoryNode, MemoryInput, MemoryOutput } from "./contracts.js";
-import type { MemoryDefaults, MemoryCallOptions } from "./types.js";
-import { MemoryError, validateInput, validateOutput, integer } from "./validation.js";
+import type { MemoryDefaults, MemoryCallOptions, MemoryItem } from "./types.js";
+import { check, MemoryError, validateInput, validateOutput, integer } from "./validation.js";
 import { getNode } from "./get/node.js";
 import { queryNode } from "./query/node.js";
 import { searchNode } from "./search/node.js";
@@ -13,7 +14,9 @@ import { writeNode } from "./write/node.js";
 import { updateNode } from "./update/node.js";
 import { deleteNode } from "./delete/node.js";
 
-export interface MemoryOptions extends MemoryResources {
+export interface MemoryOptions extends Omit<MemoryResources, "store"> {
+  /** Pass an authorized array for built-in, read-only GET, QUERY and SEARCH. */
+  readonly store: MemoryResources["store"] | readonly MemoryItem[];
   readonly defaults?: MemoryDefaults;
   readonly concurrency?: number;
 }
@@ -22,11 +25,17 @@ const handlers = {
   "MEMORY.WRITE": writeNode, "MEMORY.UPDATE": updateNode, "MEMORY.DELETE": deleteNode,
 };
 
-/** Application-owned plugins; no implicit backend or workflow construction. */
+function bind({ store, search }: MemoryOptions): MemoryResources {
+  if ("get" in store) return search === undefined ? { store } : { store, search };
+  check(search === undefined, "Snapshot search cannot be overridden");
+  return { store: snapshotStore(store) };
+}
+
+/** Both SDK and Runtime bind the same source before any Node executes. */
 export function createMemory(options: MemoryOptions) {
   const configuredDefaults = Object.freeze({ ...options.defaults });
   for (const [key, value] of Object.entries(configuredDefaults)) integer(value, key);
-  const resources: MemoryResources = { store: options.store, ...(options.search === undefined ? {} : { search: options.search }) };
+  const resources = bind(options);
 
   async function execute<N extends MemoryNode>(
     node: N, input: MemoryInput<N>, defaults: MemoryDefaults & MemoryCallOptions = {},

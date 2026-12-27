@@ -34,8 +34,8 @@ export const workers = [
       ),
       node(
         "CONTEXT.COMPRESS",
-        "在保留受保护条目的前提下裁剪工作集。",
-        "Trim the working set to a budget while keeping protected items.",
+        "按预算压缩工作集，整轮保留最新对话和受保护内容。",
+        "Trim whole turns to budget while keeping the latest turn and protected items.",
         { context, maxItems: 16 },
       ),
     ],
@@ -53,7 +53,7 @@ export const workers = [
         "List and page through records using filters and ordering.",
         { limit: 10 },
       ),
-      node("MEMORY.SEARCH", "用查询内容搜索相关记忆。", "Search for memories relevant to a query.", {
+      node("MEMORY.SEARCH", "召回相关记忆，使用记录数组时自动按关键词排序并去重。", "Find relevant memories. Array snapshots rank and deduplicate keyword matches.", {
         query: input,
         limit: 5,
       }),

@@ -167,3 +167,52 @@ test("a CRUD-only database needs no dummy search provider; missing relevance sea
   assert.equal((await memory.query({})).output?.items.length, 1);
   assert.equal((await memory.search({ query: "record" })).error?.code, "SEARCH_UNAVAILABLE");
 });
+
+test("array-backed MEMORY nodes isolate records and return only matching, caller-owned copies", async () => {
+  const first = { id: "a", key: "notes", content: { label: "春季展览" } };
+  const store = [first, { id: "b", key: "展览", content: { label: "tickets" } }];
+  const runtime = createDitto({ workers: [createMemoryWorker({ store })] });
+  try {
+    first.content.label = "changed";
+    const hits = await runtime.invoke("MEMORY.SEARCH", { query: { title: "参观展览" } });
+    assert.deepEqual(hits.output?.map(hit => [hit.memory.id, hit.score]), [["b", 3], ["a", 1]]);
+    hits.output![0]!.memory.content = "mutated";
+    const got = await runtime.invoke("MEMORY.GET", { keys: ["展览"], ids: ["a"] });
+    assert.deepEqual(got.output?.map(row => row.content), [{ label: "春季展览" }, { label: "tickets" }]);
+    const page = await runtime.invoke("MEMORY.QUERY", { limit: 1 });
+    assert.deepEqual(page.output?.items.map(row => row.id), ["a"]);
+    assert.deepEqual((await runtime.invoke("MEMORY.SEARCH", { query: "春" })).output?.map(hit => hit.memory.id), ["a"]);
+    assert.deepEqual((await runtime.invoke("MEMORY.SEARCH", { query: "unknown" })).output, []);
+  } finally { await runtime.close(); }
+});
+
+test("SEARCH ranks before deduplication and applies the limit to distinct content", async () => {
+  const memory = createMemory({ store: [
+    { id: "first", content: "Café  guide\nmap" },
+    { id: "preferred", key: "GUIDE", content: " Cafe\u0301 guide map " },
+    { id: "obj", content: { guide: [1, "2"], more: true } },
+    { id: "duplicate", content: { more: true, guide: [1, "2"] } },
+    { id: "different", content: { guide: ["2", 1], more: true } },
+    { id: "last", content: "guide" },
+  ], defaults: { searchLimit: 3 } });
+  const hits = await memory.search({ query: "ＧＵＩＤＥ guide" });
+  assert.deepEqual(hits.output?.map(hit => [hit.memory.id, hit.score]), [["preferred", 3], ["obj", 1], ["different", 1]]);
+  assert.equal((await memory.query({})).output?.items.length, 6);
+  assert.equal((await memory.search({ query: "guide", strategy: "keyword", limit: 8 })).output?.length, 4);
+  assert.deepEqual((await createMemory({ store: [] }).search({ query: "guide" })).output, []);
+});
+
+test("array-backed MEMORY rejects ambiguous data, unsupported search controls and mutations", async () => {
+  const row = { id: "a", key: "x", content: "x" };
+  for (const store of [[row, row], [row, { ...row, id: "b" }], [{ ...row, content: new Date() }]])
+    assert.throws(() => createMemory({ store }), MemoryError);
+  assert.throws(() => createMemory({ store: [row], search: { search: async () => [] } }), MemoryError);
+  const memory = createMemory({ store: [row] });
+  for (const extra of [{ filter: {} }, { options: {} }, { strategy: "vector" }, { query: " " }, { query: 1n }])
+    assert.equal((await memory.search({ query: "x", ...extra })).error?.code, "INVALID_INPUT");
+  assert.equal((await memory.query({ cursor: "next" })).error?.code, "INVALID_INPUT");
+  assert.equal((await memory.write({ memories: [{ content: "new" }] })).error?.code, "READ_ONLY");
+  assert.equal((await memory.update({ memories: [{ id: "a", content: "edit" }] })).error?.code, "READ_ONLY");
+  assert.equal((await memory.delete({ ids: ["a"] })).error?.code, "READ_ONLY");
+  assert.equal((await memory.search({ query: "x" }, { signal: AbortSignal.abort() })).status, "cancelled");
+});

@@ -2,7 +2,7 @@
 
 [English](memory.md) · [Worker API](README.zh-CN.md)
 
-MEMORY 提供长期记忆的六个访问原语：GET、QUERY、SEARCH、WRITE、UPDATE、DELETE。Ditto 实现节点路由、输入/输出校验、结果封装和插件注入；数据库驱动、连接池、表/collection、索引和迁移由应用或外部插件管理。Core 不安装或启动 MySQL、PostgreSQL、Milvus，也不包含 SQL 或 Milvus 客户端。
+MEMORY 提供 GET、QUERY、SEARCH、WRITE、UPDATE、DELETE 六个节点。传入已授权的记录数组可直接读取和搜索。需要持久化时，由应用或外部插件管理数据库驱动、连接池、表、索引和迁移。Core 不安装或启动 MySQL、PostgreSQL、Milvus，也不包含 SQL 或 Milvus 客户端。
 
 ## 功能选择与参数影响
 
@@ -10,7 +10,7 @@ MEMORY 提供长期记忆的六个访问原语：GET、QUERY、SEARCH、WRITE、
 | --- | --- | --- |
 | `MEMORY.GET` | 恢复已知检查点、读取确切偏好或交接记录 | `ids` / `keys` 精确匹配，二者取并集、去重；缺失项省略，不做相关性搜索 |
 | `MEMORY.QUERY` | 按任务、状态、时间等结构条件枚举记录 | `filter` 缩小集合，`orderBy` 决定顺序，`limit` / `cursor` 控制分页；语义由 Store 定义 |
-| `MEMORY.SEARCH` | 从长期资料中寻找与当前问题相关的记忆 | `query`、`strategy`、`filter`、`limit`、`options` 交给搜索插件；不是 GET 的模糊匹配版本 |
+| `MEMORY.SEARCH` | 从长期资料中寻找与当前问题相关的记忆 | 数组使用内置关键词排序和内容去重。数据库检索由适配器实现 |
 | `MEMORY.WRITE` | 保存新的事实、阶段产物或任务状态记录 | `memories[].key/content/metadata` 创建记录；ID 和 key 冲突策略由 Store 定义 |
 | `MEMORY.UPDATE` | 修正已知记录内容或元数据 | 按 ID 修改明确提供的字段；不提供的字段保留，metadata 整体替换，不自动合并 |
 | `MEMORY.DELETE` | 删除已确认过期、撤销或不应保留的记录 | `ids` 去重后删除，输出实际删除 ID；不会同步清除其他 Worker 的缓存或已加载 Context |
@@ -59,6 +59,32 @@ function startMemory(resources: MemoryResources) {
 `createMemory(options)` 提供 `execute(node, input, options?)` 以及 `get/query/search/write/update/delete(input, options?)`。它与 `runtime.invoke(node, input)` 返回同一种 `NodeResult`。`createMemoryWorker(options)` 注册全部六个节点，支持已有 Graph、`ctx.invoke` 和 HTTP transport。
 
 `MemoryOptions` 是 `{ store, search?, defaults?, concurrency? }`。`concurrency` 只限制 Runtime Worker 的并发入口；直接 SDK 不调度并发。`defaults` 为 `{ queryLimit?, searchLimit? }`。
+
+### 搜索只读记忆快照
+
+把已授权的小批量记录数组作为 `store` 传入。`createMemoryWorker` 和 `createMemory` 在创建时复制数据，Runtime 和直接调用走同一套节点逻辑。每个能调用该 Worker 的用户都能读取其快照，请按访问范围分别创建实例。
+
+```ts
+import { createDitto, createMemoryWorker } from "@codesoul-co/ditto";
+
+const store = [
+  { id: "a", content: "Museum map" },
+  { id: "b", key: "Museum", content: " Museum   map " },
+  { id: "c", content: { topic: "Museum tickets" } },
+];
+const runtime = createDitto({ workers: [createMemoryWorker({ store })] });
+try {
+  const result = await runtime.invoke("MEMORY.SEARCH", { query: "museum", limit: 2 });
+  console.log(result.output?.map(hit => hit.memory.id)); // ["b", "c"]
+} finally {
+  await runtime.close();
+}
+```
+
+- `MEMORY.SEARCH` 接受非空文本或 JSON，匹配键名和正文。检索时统一全半角和大小写，中文按相邻双字匹配，单独查询一个汉字时按单字匹配，其他文字按连续字母和数字组成的完整词匹配。取前 64 个不同的查询词，每个词命中键名计 3 分，否则命中正文计 1 分。同分按原始顺序排列。
+- 零分结果不返回。相同内容只保留排名最高的记录，去重后再应用 `limit`。判断文本重复时采用 NFC 规范化，合并连续空白并保留大小写。JSON 忽略对象键顺序，保留数组顺序和值类型。
+- `MEMORY.GET` 和 `MEMORY.QUERY` 仍可分别读取正文相同的不同记录。ID 和已提供的键名各自唯一，数据须为有限无环 JSON。QUERY 只接受 `limit`，SEARCH 支持 `limit` 和 `keyword` 策略。不支持的参数返回 `INVALID_INPUT`，非空写入、更新和删除请求返回 `READ_ONLY`。
+- 接入数据库时仍由原适配器负责检索。Ditto 不会为关键词匹配自动遍历数据库。
 
 ## 两个独立插件接口
 
